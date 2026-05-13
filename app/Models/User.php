@@ -45,10 +45,9 @@ class User extends Authenticatable
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
     ];
-    public function setFullnameAttribute($value)
+    public function setFullnameAttribute($value): void
     {
         $this->attributes['fullname'] = ucwords(strtolower($value));
-        $this->attributes['username'] = strtolower($value);
     }
 
     public function admitteds()

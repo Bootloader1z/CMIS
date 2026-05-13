@@ -1,0 +1,277 @@
+services:
+
+  # ---------------------------------------------------------------
+  # PHP-FPM application
+  # ---------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cmis-app:latest
+    container_name: cmis-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    env_file: .env
+
+    # ---- Security hardening --------------------------------------
+    user: "www-data"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    pids_limit: 256
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.5
+    ulimits:
+      nofile: { soft: 4096, hard: 8192 }
+
+    tmpfs:
+      - /tmp:size=256m,mode=1777,nosuid,nodev
+      - /var/run:size=8m,mode=0755,nosuid,nodev
+
+    volumes:
+      - storage_app:/var/www/html/storage/app
+      - storage_logs:/var/www/html/storage/logs
+      - bootstrap_cache:/var/www/html/bootstrap/cache
+      - framework_cache:/var/www/html/storage/framework/cache
+      - framework_sessions:/var/www/html/storage/framework/sessions
+      - framework_views:/var/www/html/storage/framework/views
+
+    networks:
+      - cmis_net
+
+    expose:
+      - "9000"
+
+    healthcheck:
+      test: ["CMD", "php-fpm", "-t"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------
+  # nginx front-end
+  # ---------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.nginx
+    image: cmis-web:latest
+    container_name: cmis-web
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+
+    pids_limit: 64
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.5
+
+    tmpfs:
+      - /var/run:size=8m,mode=0755,nosuid,nodev
+      - /var/cache/nginx:size=64m,mode=0755,nosuid,nodev
+      - /tmp:size=32m,mode=1777,nosuid,nodev
+
+    networks:
+      - cmis_net
+
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------
+  # MySQL (local dev) — replace with RDS endpoint in production
+  # ---------------------------------------------------------------
+  db:
+    image: mysql:8.0
+    container_name: cmis-db
+    restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-rootsecret}
+      MYSQL_DATABASE:      ${DB_DATABASE:-cmis}
+      MYSQL_USER:          ${DB_USERNAME:-cmis_user}
+      MYSQL_PASSWORD:      ${DB_PASSWORD:-secret}
+
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - DAC_OVERRIDE
+
+    pids_limit: 128
+    mem_limit: 512m
+    memswap_limit: 512m
+
+    volumes:
+      - db_data:/var/lib/mysql
+
+    networks:
+      - cmis_net
+
+    expose:
+      - "3306"
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD:-rootsecret}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # ---------------------------------------------------------------
+  # Redis (local dev) — replace with ElastiCache endpoint in production
+  # ---------------------------------------------------------------
+  redis:
+    image: redis:7.2-alpine
+    container_name: cmis-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+        --requirepass "${REDIS_PASSWORD:-}"
+        --maxmemory 128mb
+        --maxmemory-policy allkeys-lru
+        --save ""
+        --appendonly no
+        --loglevel warning
+
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    pids_limit: 64
+    mem_limit: 192m
+    memswap_limit: 192m
+
+    networks:
+      - cmis_net
+
+    expose:
+      - "6379"
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # ---------------------------------------------------------------
+  # Queue worker (Laravel queue via Redis)
+  # ---------------------------------------------------------------
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cmis-app:latest
+    container_name: cmis-queue
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    env_file: .env
+    command: ["php", "artisan", "queue:work", "redis", "--sleep=3", "--tries=3", "--max-time=3600"]
+
+    user: "www-data"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    pids_limit: 64
+    mem_limit: 256m
+    memswap_limit: 256m
+
+    tmpfs:
+      - /tmp:size=64m,mode=1777,nosuid,nodev
+      - /var/run:size=8m,mode=0755,nosuid,nodev
+
+    volumes:
+      - storage_app:/var/www/html/storage/app
+      - storage_logs:/var/www/html/storage/logs
+      - bootstrap_cache:/var/www/html/bootstrap/cache
+      - framework_cache:/var/www/html/storage/framework/cache
+      - framework_sessions:/var/www/html/storage/framework/sessions
+      - framework_views:/var/www/html/storage/framework/views
+
+    networks:
+      - cmis_net
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  db_data:
+  storage_app:
+  storage_logs:
+  bootstrap_cache:
+  framework_cache:
+  framework_sessions:
+  framework_views:
+
+networks:
+  cmis_net:
+    driver: bridge

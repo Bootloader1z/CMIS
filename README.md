@@ -1,66 +1,171 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# CMIS — Case Management Information System
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel 10 web application for managing traffic adjudication cases (TAS files, admitted cases, archives), officers, violations, analytics, and audit trails.
 
-## About Laravel
+> **AI-DLC**: This project uses [AI-DLC](https://github.com/awslabs/aidlc-workflows) v0.1.8. Rules are in `.aidlc/`. Start any development task with: `"Using AI-DLC, ..."`
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Features
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Case Management** — Contested (TAS), Admitted, and Archived cases with full history tracking
+- **Officer & Violation Management** — Departments, apprehending officers, traffic violations
+- **Analytics Dashboard** — Charts (ECharts, ApexCharts) for monthly trends, vehicle types, case status
+- **Audit Trail** — Full activity log with user attribution
+- **Chat** — Internal messaging (G5ChatMessage)
+- **User Management** — Role-based access (admin / user), profile management
+- **Redis Cache** — Dashboard and analytics data cached in Redis/ElastiCache
+- **S3 File Storage** — Attachments stored in AWS S3 (or local for dev)
+- **Queue Worker** — Background jobs via Redis queue
+- **Docker Ready** — nginx + PHP-FPM + MySQL + Redis, all hardened
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Quick Start (Docker)
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+```bash
+cp .env.example .env
+# Edit .env — set APP_KEY, DB_PASSWORD, etc.
+php artisan key:generate --show   # paste into APP_KEY
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+docker compose up -d
+docker compose exec app php artisan migrate --seed
+docker compose exec app php artisan storage:link
+```
 
-## Laravel Sponsors
+Access at **http://localhost:8080**
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+---
 
-### Premium Partners
+## Cloud Deployment (AWS)
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[WebReinvent](https://webreinvent.com/)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Jump24](https://jump24.co.uk)**
-- **[Redberry](https://redberry.international/laravel/)**
-- **[Active Logic](https://activelogic.com)**
-- **[byte5](https://byte5.de)**
-- **[OP.GG](https://op.gg)**
+| Service | AWS Equivalent | .env variable |
+|---------|---------------|---------------|
+| MySQL   | RDS Aurora MySQL | `DB_HOST`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` |
+| Redis   | ElastiCache (Redis) | `REDIS_HOST`, `REDIS_PASSWORD`, `REDIS_PORT` |
+| Files   | S3 | `AWS_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` |
+| Queue   | SQS (optional) | `QUEUE_CONNECTION=sqs` |
 
-## Contributing
+For production, set:
+```env
+APP_ENV=production
+APP_DEBUG=false
+CACHE_DRIVER=redis
+SESSION_DRIVER=redis
+QUEUE_CONNECTION=redis
+FILESYSTEM_DISK=s3
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+---
 
-## Code of Conduct
+## Installation (Manual)
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+git clone https://github.com/Bootloader1z/CMIS.git
+cd CMIS
+composer install --no-dev --optimize-autoloader
+cp .env.example .env
+php artisan key:generate
+php artisan migrate
+php artisan storage:link
+```
 
-## Security Vulnerabilities
+---
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Requirements
+
+- PHP 8.1+ with extensions: `pdo_mysql`, `redis`, `gd`, `zip`, `mbstring`, `opcache`
+- MySQL 8.0+ / AWS RDS
+- Redis 7+ / AWS ElastiCache
+- Composer 2
+
+---
+
+## Security
+
+- Passwords hashed with `bcrypt` (Hash::make) — no reversible encryption
+- Login rate limiting (5 attempts/min per IP+username)
+- Session regeneration on login/logout
+- Security headers middleware (X-Frame-Options, CSP, Permissions-Policy, etc.)
+- nginx security headers (COOP, CORP, CSP)
+- PHP hardening: `disable_functions`, `open_basedir`, `expose_php=Off`
+- Docker: non-root, read-only rootfs, all capabilities dropped, resource limits
+
+---
+
+## Architecture
+
+```
+app/
+├── Http/
+│   ├── Controllers/
+│   │   ├── AuthController.php       # Login (bcrypt + rate limit), register, logout
+│   │   ├── DashboardController.php  # Main CRUD + analytics
+│   │   └── UserController.php       # Audit trail, notifications
+│   └── Middleware/
+│       ├── SecurityHeaders.php      # HTTP security headers
+│       ├── AdminAuthentication.php  # role==1
+│       └── UserAuthentication.php   # role==0
+├── Models/
+│   ├── TasFile.php                  # Contested cases
+│   ├── admitted.php                 # Admitted cases
+│   ├── archives.php                 # Archived cases
+│   └── ...
+├── Services/
+│   ├── StorageService.php           # S3/local file abstraction
+│   └── CacheService.php             # Redis cache helpers
+└── Traits/
+    └── HasCaseHistory.php           # Shared: logHistory, checkCompleteness, addViolation
+```
+
+---
+
+## Changelog
+
+### v2.0.0 (2026-05-13) — Cloud-Ready Refactor (AI-DLC guided)
+
+**Security**
+- Fixed critical vulnerability: replaced `Crypt::decryptString` (reversible) with `Hash::check` (bcrypt) for login
+- Added login rate limiting (5 attempts/min per IP+username via `RateLimiter`)
+- Added `session()->regenerate()` on login and `invalidate()` on logout
+- Added `SecurityHeaders` middleware: X-Frame-Options, X-Content-Type-Options, CSP, Permissions-Policy, COOP
+- Fixed `setFullnameAttribute` bug that was overwriting `username` field
+- Added password confirmation and min:8 validation on registration
+- Added `unique:users,username` and `unique:users,email` validation on registration
+
+**Performance**
+- Added DB indexes on `tas_files`, `admitteds`, `archives`, `users` for frequently queried columns
+- Added `$casts` for `date_received` (date) and `fine_fee` (decimal:2) on all case models
+
+**Code Quality**
+- Extracted `HasCaseHistory` trait — eliminates ~150 lines of duplicated code across TasFile, admitted, archives
+- Trait covers: `logHistory()`, `checkCompleteness()`, `addViolation()`, all shared mutators/accessors
+
+**Redis Integration**
+- `CacheService` — Redis-backed caching for dashboard counts, analytics, reference data
+- Session driver defaulted to `redis`; cache driver defaulted to `redis`
+- Session encryption enabled by default (`SESSION_ENCRYPT=true`)
+
+**S3 / File Storage**
+- `StorageService` — cloud-agnostic abstraction (local ↔ S3 via `FILESYSTEM_DISK`)
+- S3 disk configured with `visibility=private` + temporary signed URLs
+- Added `cloud` disk alias always pointing to S3
+- Added `league/flysystem-aws-s3-v3` and `aws/aws-sdk-php` to composer.json
+
+**Docker**
+- Full stack: nginx + PHP-FPM + MySQL 8 + Redis 7 + queue worker
+- PHP-FPM with Redis extension (`pecl install redis`)
+- All containers: non-root, read-only rootfs, capabilities dropped, resource limits
+- nginx security headers (CSP, COOP, CORP, Permissions-Policy)
+- Queue worker container (`php artisan queue:work redis`)
+- Health checks on all services
+
+**AI-DLC**
+- Added `.aidlc/` rules directory (v0.1.8)
+- Added `.kiro/steering/ai-dlc.md`
+
+---
 
 ## License
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT

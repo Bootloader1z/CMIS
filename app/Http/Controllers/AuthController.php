@@ -6,101 +6,96 @@ use Illuminate\Http\Request;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Session;
-use Illuminate\Support\Facades\Crypt;
-
-
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
     public function loadlogin()
-{
-    return view('login');
-}
+    {
+        return view('login');
+    }
 
-public function loadregister()
-{
-    return view('register');
-}
-public function login(Request $request)
-{
-    try {
-        // Validate the form data
+    public function loadregister()
+    {
+        return view('register');
+    }
+
+    public function login(Request $request)
+    {
         $request->validate([
-            'username' => 'required',
-            'password' => 'required',
+            'username' => 'required|string|max:255',
+            'password' => 'required|string',
         ]);
 
-        $username = $request->input('username');
-        $password = $request->input('password');
+        // Rate limiting: max 5 attempts per minute per IP+username
+        $throttleKey = Str::lower($request->input('username')).'|'.$request->ip();
 
-        // Retrieve the user by username
-        $user = User::where('username', $username)->first();
-
-        if ($user) {
-            // Decrypt the stored password
-            $decryptedPassword = Crypt::decryptString($user->password);
-
-            // Check if the provided password matches the decrypted password
-            if ($password === $decryptedPassword) {
-                // Login the user
-                Auth::login($user);
-                $user->update(['isactive' => 1]);
-
-                // Redirect based on user role
-                return redirect($this->redirectDash());
-            } else {
-                throw new \Exception('Invalid credentials. Please try again.');
-            }
-        } else {
-            throw new \Exception('Invalid credentials. Please try again.');
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            return redirect()->back()->withInput()->with(
+                'error',
+                "Too many login attempts. Please try again in {$seconds} seconds."
+            );
         }
-    } catch (\Exception $e) {
-        return redirect()->back()->withInput()->with('error', $e->getMessage());
+
+        $user = User::where('username', $request->input('username'))->first();
+
+        if ($user && Hash::check($request->input('password'), $user->password)) {
+            RateLimiter::clear($throttleKey);
+            Auth::login($user, $request->boolean('remember'));
+            $request->session()->regenerate();
+            $user->update(['isactive' => 1]);
+
+            return redirect()->intended($this->redirectDash());
+        }
+
+        RateLimiter::hit($throttleKey, 60);
+
+        return redirect()->back()->withInput()->with('error', 'Invalid credentials. Please try again.');
     }
-}
 
-public function redirectDash()
-{
-    $redirect = '';
-
-    if (Auth::user() && Auth::user()->role == 0) {
-        $redirect = '/user/index';
-    } else {
-        $redirect = '/dashboard'; // Assuming this is the admin dashboard URL
+    public function redirectDash(): string
+    {
+        if (Auth::user()?->role == 0) {
+            return '/user/index';
+        }
+        return '/dashboard';
     }
 
-    return $redirect;
-}
-
-public function register(Request $request)
-{
-    $request->validate([
-        'fullname' => 'required',
-        'username' => 'required',
-        'password' => 'required',
-        'email' => 'required|email',
-    ]);
-    try {
-        User::create([
-            'fullname' => $request->fullname,
-            'username' => $request->username,
-            'email' => $request->email,
-            'password' => bcrypt($request->password),
-            'email_verified_at' => now(),
+    public function register(Request $request)
+    {
+        $request->validate([
+            'fullname' => 'required|string|max:255',
+            'username' => 'required|string|max:255|unique:users,username',
+            'password' => 'required|string|min:8|confirmed',
+            'email'    => 'required|email|max:255|unique:users,email',
         ]);
-        return redirect()->route('login')->with('success', 'Registration successful');
-    } catch (\Exception $e) {
-        return redirect()->back()->withInput()->with('error', 'Registration failed: ' . $e->getMessage());
-    }
-}
 
-function logoutx(){
-    $user = Auth::user();
-    $user->update(['isactive' => 0]);
-    Session::flush();
-    Auth::logout();
-    return redirect('/');
- }
+        try {
+            User::create([
+                'fullname'          => $request->fullname,
+                'username'          => $request->username,
+                'email'             => $request->email,
+                'password'          => Hash::make($request->password),
+                'email_verified_at' => now(),
+            ]);
+            return redirect()->route('login')->with('success', 'Registration successful. Please log in.');
+        } catch (\Exception $e) {
+            return redirect()->back()->withInput()->with('error', 'Registration failed. Please try again.');
+        }
+    }
+
+    public function logoutx(Request $request)
+    {
+        $user = Auth::user();
+        if ($user) {
+            $user->update(['isactive' => 0]);
+        }
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+        return redirect('/');
+    }
 }
