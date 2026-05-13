@@ -1,17 +1,20 @@
 {
     "name": "laravel/laravel",
     "type": "project",
-    "description": "The skeleton application for the Laravel framework.",
-    "keywords": ["laravel", "framework"],
+    "description": "CMIS - Case Management Information System",
+    "keywords": ["laravel", "cmis", "case-management"],
     "license": "MIT",
     "require": {
         "php": "^8.1",
+        "aws/aws-sdk-php": "^3.300",
         "consoletvs/charts": "*",
         "guzzlehttp/guzzle": "^7.2",
         "laravel/framework": "^10.10",
         "laravel/sanctum": "^3.3",
         "laravel/tinker": "^2.8",
         "laravel/ui": "*",
+        "league/flysystem-aws-s3-v3": "^3.0",
+        "predis/predis": "^2.2",
         "pusher/pusher-php-server": "^7.2"
     },
     "require-dev": {
@@ -33,7 +36,6 @@
             "app/helpers.php"
         ]
     },
-    
     "autoload-dev": {
         "psr-4": {
             "Tests\\": "tests/"

@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1.6
+# =====================================================================
+# CMIS - nginx container
+# =====================================================================
+FROM nginx:1.27-alpine
+
+RUN apk add --no-cache curl
+
+# Copy app public assets (static files only — no PHP)
+COPY --chown=nginx:nginx public /var/www/html/public
+
+# nginx config
+COPY docker/nginx.conf          /etc/nginx/nginx.conf
+COPY docker/default.conf        /etc/nginx/conf.d/default.conf
+COPY docker/security.conf       /etc/nginx/snippets/security.conf
+COPY docker/fastcgi_php.conf    /etc/nginx/snippets/fastcgi_php.conf
+
+RUN mkdir -p /etc/nginx/snippets && \
+    chown -R nginx:nginx /var/www/html/public
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:8080/ || exit 1
